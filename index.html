@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>3D 뷰어</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#16202b;color:#eef3f7;font:16px/1.55 "Pretendard",-apple-system,"Malgun Gothic",sans-serif;word-break:keep-all;display:flex;flex-direction:column}
+main{flex:1;display:grid;place-content:center;padding:24px 16px}
+.box{width:min(88vw,380px)}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px;font-weight:650}
+p{margin:0 0 20px;color:#a9bac8}
+label{display:block;font-size:14px;margin-bottom:6px}
+input,button{font:inherit;width:100%;min-height:48px;border-radius:8px}
+input{background:#0f1720;color:inherit;border:1px solid #4a6075;padding:0 14px}
+button{border:0;background:#7ec8dc;color:#0d1820;font-weight:600;cursor:pointer;margin-top:12px}
+button:disabled{opacity:.55;cursor:default}
+input:focus-visible,button:focus-visible{outline:3px solid #cdeef7;outline-offset:2px}
+#msg{min-height:1.6em;margin:14px 0 0;color:#ffc9a3}
+#list button{text-align:left;padding:14px 16px;background:#24333f;color:inherit;display:block}
+#list button:hover{background:#2e4150}
+#list small{display:block;font-weight:400;color:#a9bac8;font-size:14px}
+#wait progress{width:100%;height:10px;accent-color:#7ec8dc}
+#bar{display:flex;align-items:center;gap:12px;padding:4px 10px;background:#0f1720}
+#bar button{width:auto;min-height:36px;margin:0;padding:0 14px;background:#24333f;color:inherit;font-size:14px}
+#bar span{font-size:14px;color:#a9bac8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+iframe{flex:1;width:100%;border:0;display:block;background:#16202b}
+</style>
+</head>
+<body>
+<div id="bar" hidden><button id="back" type="button">목록으로</button><span id="name"></span></div>
+<main id="main">
+  <form class="box" id="gate">
+    <h1>3D 뷰어</h1>
+    <p>받은 비밀번호를 입력하면 열립니다.</p>
+    <label for="pw">비밀번호</label>
+    <input id="pw" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required autofocus>
+    <button id="go">열기</button>
+    <div id="msg" role="alert"></div>
+  </form>
+  <div class="box" id="pick" hidden><h1>어디를 볼까요?</h1><p>고르면 자료를 받아 엽니다.</p><div id="list"></div></div>
+  <div class="box" id="wait" hidden><h1 id="wname"></h1><p id="wtext">자료를 받는 중</p><progress id="prog" max="1" value="0"></progress></div>
+</main>
+<script>
+// 비밀번호는 이 브라우저 안에서만 쓰고 어디로도 보내거나 저장하지 않음. 자료는 받은 뒤 여기서 풂
+{
+const $ = q => document.querySelector(q), enc = new TextEncoder(), un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+const show = id => { for (const q of ['gate', 'pick', 'wait']) $('#' + q).hidden = q !== id; $('#main').hidden = !id }
+const open = (key, iv, ct, ad) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: un(iv), additionalData: enc.encode(ad) }, key, ct)
+let key = null, turn = 0, url = null
+const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error('자료를 받지 못했습니다(' + r.status + ').'); return r }
+
+$('#gate').onsubmit = async ev => {
+  ev.preventDefault(); const msg = $('#msg'), go = $('#go')
+  if (!window.crypto?.subtle || !window.DecompressionStream) { msg.textContent = '이 브라우저에서는 열 수 없습니다. 최신 크롬, 엣지, 사파리에서 https 주소로 열어 주세요.'; return }
+  go.disabled = true; msg.textContent = '확인하는 중'
+  try {
+    const L = await (await get('lock.json')).json(), pw = await crypto.subtle.importKey('raw', enc.encode($('#pw').value.normalize('NFKC').trim()), 'PBKDF2', false, ['deriveKey'])
+    const kek = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: un(L.salt), iterations: L.iter }, pw, { name: 'AES-GCM', length: 256 }, false, ['decrypt'])
+    let raw; try { raw = await open(kek, L.key.iv, un(L.key.ct), 'key') } catch { msg.textContent = '비밀번호가 맞지 않습니다.'; $('#pw').select(); return }
+    key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']); const list = JSON.parse(new TextDecoder().decode(await open(key, L.list.iv, un(L.list.ct), 'list')))
+    $('#pw').value = ''; msg.textContent = ''; $('#list').replaceChildren(...list.map(e => { const b = document.createElement('button'), s = document.createElement('small'); b.type = 'button'; b.append(e.title, s); s.textContent = `${e.sub} · ${Math.round(e.size / 1048576)} MB`; b.onclick = () => load(e); return b })); show('pick')
+  } catch (e) { msg.textContent = e.message } finally { go.disabled = false }
+}
+async function load(e) {
+  const me = ++turn; show('wait'); $('#wname').textContent = e.title; const say = (t, v) => { if (me === turn) { $('#wtext').textContent = t; $('#prog').value = v } }; say('자료를 받는 중', 0); history.pushState({ on: 1 }, '')
+  try {
+    let got = 0; const out = []
+    for (const p of e.parts) {   // 한 조각씩 받아 바로 풂(메모리를 덜 씀)
+      const r = await get('d/' + p.f), rd = r.body.getReader(), a = []; for (; ;) { const { done, value } = await rd.read(); if (done) break; if (me !== turn) return rd.cancel(); a.push(value); got += value.length; say(`자료를 받는 중 ${(got / 1048576).toFixed(0)} / ${(e.size / 1048576).toFixed(0)} MB`, got / e.size) }
+      out.push(new Blob([await open(key, p.iv, await new Blob(a).arrayBuffer(), p.f)]))
+    }
+    say('여는 중', 1); const b = await new Response(new Blob(out).stream().pipeThrough(new DecompressionStream('gzip'))).blob(); if (me !== turn) return
+    url = URL.createObjectURL(new Blob([b], { type: 'text/html;charset=utf-8' })); const f = document.createElement('iframe'); f.title = e.title; f.allow = 'fullscreen'; f.src = url; f.onload = () => f.focus(); show(''); $('#name').textContent = e.title; $('#bar').hidden = false; document.body.append(f)
+  } catch (x) { if (me === turn) { $('#wtext').textContent = '열지 못했습니다. ' + (x.message || '받은 자료가 온전하지 않습니다.') + ' 뒤로 갔다가 다시 해 주세요.' } }
+}
+const home = () => { turn++; document.querySelector('iframe')?.remove(); if (url) URL.revokeObjectURL(url); url = null; $('#bar').hidden = true; show(key ? 'pick' : 'gate') }
+addEventListener('popstate', home); $('#back').onclick = () => history.back()
+}
+</script>
+</body>
+</html>
