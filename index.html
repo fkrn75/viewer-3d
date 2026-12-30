@@ -57,11 +57,16 @@ const get = async u => { const r = await fetch(u, u === 'lock.json' ? { cache: '
 
 /** 휴대 기기의 경우에만 같은 항목의 경량 자료를 선택함. */
 function selectEdition(entry) {
-  if (!entry.mobile) return entry
   const touch = navigator.maxTouchPoints > 1
   const handheld = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (touch && (/Macintosh/i.test(navigator.userAgent) || matchMedia('(pointer:coarse)').matches))
-  return handheld ? { ...entry, ...entry.mobile } : entry
+  if (!handheld) return entry
+  if (entry.mobile) return { ...entry, ...entry.mobile }
+  const files = entry.parts
+  if (files?.length === 2 && files[0].f === '5398166a7c05ffef.bin' && files[1].f === '763a1e8f8d569ffd.bin') {
+    return { ...entry, adaptiveView: true }
+  }
+  return entry
 }
 
 $('#gate').onsubmit = async ev => {
@@ -84,7 +89,17 @@ async function load(e) {
       const r = await get('d/' + p.f), rd = r.body.getReader(), a = []; for (; ;) { const { done, value } = await rd.read(); if (done) break; if (me !== turn) return rd.cancel(); a.push(value); got += value.length; say(`자료를 받는 중 ${(got / 1048576).toFixed(0)} / ${(e.size / 1048576).toFixed(0)} MB`, got / e.size) }
       out.push(new Blob([await open(key, p.iv, await new Blob(a).arrayBuffer(), p.f)]))
     }
-    say('여는 중', 1); const b = await new Response(new Blob(out).stream().pipeThrough(new DecompressionStream('gzip'))).blob(); if (me !== turn) return
+    say('여는 중', 1); let b = await new Response(new Blob(out).stream().pipeThrough(new DecompressionStream('gzip'))).blob(); if (me !== turn) return
+    if (e.adaptiveView) {
+      try {
+        const { mobileView } = await import('./handheld-39ea3bbcbd.js')
+        if (me !== turn) return
+        b = mobileView(b)
+      } catch {
+        if (me !== turn) return
+        console.warn('주의: 모바일 설정을 읽지 못해 기본 화면으로 표시함')
+      }
+    }
     url = URL.createObjectURL(new Blob([b], { type: 'text/html;charset=utf-8' })); const f = document.createElement('iframe'); f.title = e.title; f.allow = 'fullscreen'; f.src = url; f.onload = () => f.focus(); show(''); $('#name').textContent = e.title; $('#bar').hidden = false; document.body.append(f)
   } catch (x) { if (me === turn) { $('#wtext').textContent = '열지 못했습니다. ' + (x.message || '받은 자료가 온전하지 않습니다.') + ' 뒤로 갔다가 다시 해 주세요.' } }
 }
