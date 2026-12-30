@@ -78,7 +78,7 @@ $('#gate').onsubmit = async ev => {
     const kek = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: un(L.salt), iterations: L.iter }, pw, { name: 'AES-GCM', length: 256 }, false, ['decrypt'])
     let raw; try { raw = await open(kek, L.key.iv, un(L.key.ct), 'key') } catch { msg.textContent = '비밀번호가 맞지 않습니다.'; $('#pw').select(); return }
     key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']); const list = JSON.parse(new TextDecoder().decode(await open(key, L.list.iv, un(L.list.ct), 'list')))
-    $('#pw').value = ''; msg.textContent = ''; $('#list').replaceChildren(...list.map(selectEdition).map(e => { const b = document.createElement('button'), s = document.createElement('small'); b.type = 'button'; b.append(e.title, s); s.textContent = `${e.sub} · ${Math.round(e.size / 1048576)} MB`; b.onclick = () => load(e); return b })); show('pick')
+    $('#pw').value = ''; msg.textContent = ''; $('#list').replaceChildren(...list.map(selectEdition).map(e => { const b = document.createElement('button'), s = document.createElement('small'); b.type = 'button'; b.append(e.title, s); s.textContent = `${e.sub.replace(/^.*재서 /, '')} · ${Math.round(e.size / 1048576)} MB`; b.onclick = () => load(e); return b })); show('pick')
   } catch (e) { msg.textContent = e.message } finally { go.disabled = false }
 }
 async function load(e) {
