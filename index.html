@@ -30,6 +30,12 @@ input:focus-visible,button:focus-visible{outline:3px solid #cdeef7;outline-offse
 #bar button{width:auto;min-height:36px;margin:0;padding:0 14px;background:#24333f;color:inherit;font-size:14px}
 #bar span{font-size:14px;color:#a9bac8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 iframe{flex:1;width:100%;border:0;display:block;background:#16202b}
+#pick{width:min(92vw,1110px)}
+#list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#list button{margin:0;overflow-wrap:anywhere}
+#list small{margin-top:3px;font-size:13px;line-height:1.55}
+@media(max-width:1079px){#pick{width:min(92vw,796px)}#list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){#pick{width:min(90vw,406px)}#list{grid-template-columns:1fr;gap:9px}#list button{padding:11px 14px}}
 </style>
 </head>
 <body>
